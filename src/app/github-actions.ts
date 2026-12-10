@@ -24,12 +24,19 @@ export async function importGitHubProfile(): Promise<{
   )
     return { error: "Sign in with GitHub to import your public work." };
   try {
+    // The user was verified above. The optional provider token is used only
+    // server-side for GitHub's public endpoints to avoid shared-IP rate limits.
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const providerToken = session?.provider_token;
     // Public endpoints only. No provider token, private repos, or elevated OAuth scopes.
     const options = {
       headers: {
         Accept: "application/vnd.github+json",
         "User-Agent": "BreakTheIce",
         "X-GitHub-Api-Version": "2022-11-28",
+        ...(providerToken ? { Authorization: `Bearer ${providerToken}` } : {}),
       },
       cache: "no-store" as const,
       signal: AbortSignal.timeout(10000),

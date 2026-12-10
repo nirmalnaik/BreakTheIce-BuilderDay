@@ -1005,7 +1005,7 @@ export function Dashboard({
               {data.userId &&
                 relationship(selectedPerson.id)?.status === "accepted" && (
                   <Conversation
-                    key={`chat-${relationship(selectedPerson.id)!.id}`}
+                    key={`chat-${relationship(selectedPerson.id)!.id}-${initialDraft}`}
                     connectionId={relationship(selectedPerson.id)!.id}
                     userId={data.userId}
                     name={selectedPerson.name}
@@ -1019,6 +1019,7 @@ export function Dashboard({
                   connectionId={relationship(selectedPerson.id)!.id}
                   userId={data.userId}
                   demo={demo}
+                  onDraft={(draft) => setInitialDraft(draft)}
                   onSaved={(note) => {
                     if (demo)
                       setLocalNotes((current) => [

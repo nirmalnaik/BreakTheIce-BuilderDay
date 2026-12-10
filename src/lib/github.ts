@@ -2,6 +2,7 @@ import type { GitHubData } from "./types";
 
 // Treat form JSON as untrusted; keep only bounded public GitHub fields.
 export function parseGitHubData(raw: string): GitHubData | null {
+  if (raw.length > 16000) throw new Error("GitHub import is too large");
   const data = JSON.parse(raw);
   if (data === null) return null;
   if (
@@ -36,4 +37,12 @@ export function parseGitHubData(raw: string): GitHubData | null {
       };
     }),
   };
+}
+
+export function safeGitHubData(data: unknown): GitHubData | null {
+  try {
+    return data ? parseGitHubData(JSON.stringify(data)) : null;
+  } catch {
+    return null;
+  }
 }

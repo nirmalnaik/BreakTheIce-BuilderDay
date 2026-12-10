@@ -2718,6 +2718,9 @@ textarea:focus-visible {
 }
 
 .github-signin { margin-top: 24px; }
+.followup-draft { border-top: 1px solid #e4ddc9; margin-top: 18px; padding-top: 16px; }
+.followup-draft h4 { margin: 0; font-size: 12px; color: #827957; }
+.followup-draft .button { margin-top: 12px; }
 .profile-connection-state { display: flex; flex-direction: column; gap: 11px; align-items: center; }
 .conversation { border-top: 1px solid var(--border); padding-top: 22px; }
 .conversation-heading h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }

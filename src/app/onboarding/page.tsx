@@ -6,6 +6,7 @@ import { Brand } from "@/components/brand";
 import { ProfileForm } from "@/components/profile-form";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseConfig } from "@/lib/supabase/config";
+import { safeGitHubData } from "@/lib/github";
 
 async function Onboarding({
   searchParams,
@@ -52,7 +53,11 @@ async function Onboarding({
         </p>
       )}
       <ProfileForm
-        profile={profile}
+        profile={
+          profile
+            ? { ...profile, github_data: safeGitHubData(profile.github_data) }
+            : null
+        }
         githubAvailable={user.identities?.some(
           (identity) => identity.provider === "github",
         )}

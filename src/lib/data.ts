@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { supabaseConfig } from "@/lib/supabase/config";
 import type { DashboardData } from "./types";
+import { safeGitHubData } from "./github";
 
 export async function getDashboard(): Promise<DashboardData> {
   const empty: DashboardData = {
@@ -59,12 +60,16 @@ export async function getDashboard(): Promise<DashboardData> {
         .order("created_at", { ascending: false }),
       supabase.from("connection_notes").select("*"),
     ]);
+    const people = (profiles.data ?? []).map((profile) => ({
+      ...profile,
+      github_data: safeGitHubData(profile.github_data),
+    }));
     return {
       userId: user.id,
-      profile: profiles.data?.find((profile) => profile.id === user.id) ?? null,
+      profile: people.find((profile) => profile.id === user.id) ?? null,
       events: events.data ?? [],
       attendance: attendance.data ?? [],
-      people: profiles.data ?? [],
+      people,
       connections: connections.data ?? [],
       notes: notes.data ?? [],
       error:

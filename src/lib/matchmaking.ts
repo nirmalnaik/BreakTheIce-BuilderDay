@@ -49,7 +49,11 @@ export function matchSchema(
   candidates: MatchingPerson[],
 ) {
   const count = Math.min(3, candidates.length);
-  const candidateFactIds = [...new Set(candidates.flatMap(person => person.facts.map(fact => fact.id)))];
+  const candidateFactIds = [
+    ...new Set(
+      candidates.flatMap((person) => person.facts.map((fact) => fact.id)),
+    ),
+  ];
   return {
     type: "object",
     properties: {
@@ -68,7 +72,7 @@ export function matchSchema(
               type: "string",
               enum: viewer.facts.map((fact) => fact.id),
             },
-              their_fact_id: { type: "string", enum: candidateFactIds },
+            their_fact_id: { type: "string", enum: candidateFactIds },
             angle: {
               type: "string",
               enum: [
@@ -86,7 +90,7 @@ export function matchSchema(
               type: "array",
               minItems: 1,
               maxItems: 3,
-                items: { type: "string", enum: candidateFactIds },
+              items: { type: "string", enum: candidateFactIds },
             },
           },
           required: [

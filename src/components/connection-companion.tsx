@@ -15,11 +15,13 @@ export function ConnectionCompanion({
   userId,
   demo,
   onSaved,
+  onDraft,
 }: {
   connectionId: string;
   userId: string;
   demo: boolean;
   onSaved?: (note: ConnectionNote) => void;
+  onDraft?: (draft: string) => void;
 }) {
   const [note, setNote] = useState<ConnectionNote | null>(null);
   const [loading, setLoading] = useState(true);
@@ -28,6 +30,34 @@ export function ConnectionCompanion({
   const [pending, startTransition] = useTransition();
   const [met, setMet] = useState(false);
   const [meaningful, setMeaningful] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [drafting, startDrafting] = useTransition();
+  function createFollowUp() {
+    startDrafting(async () => {
+      setError("");
+      if (demo) {
+        setDraft(
+          "It was lovely meeting you! I’d love to keep comparing notes on what we’re building. Would you be up for continuing the conversation?",
+        );
+        return;
+      }
+      try {
+        const response = await fetch("/api/follow-up", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ connectionId }),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          setError(result.error || "Draft unavailable. Please try again.");
+          return;
+        }
+        setDraft(result.draft);
+      } catch {
+        setError("Draft unavailable. Your notes are safe; please try again.");
+      }
+    });
+  }
   useEffect(() => {
     let active = true;
     async function load() {
@@ -151,6 +181,47 @@ export function ConnectionCompanion({
             </p>
           )}
         </form>
+      )}
+      {!loading && note?.met_in_person && (
+        <div className="followup-draft">
+          <h4>Keep the connection going.</h4>
+          <p className="field-hint">
+            {demo
+              ? "Sample follow-up, local to this preview."
+              : "Gemini uses only your opted-in public profiles and event intentions. Private notes and chat history are excluded. Nothing is sent automatically."}
+          </p>
+          <button
+            type="button"
+            className="text-action"
+            disabled={drafting}
+            onClick={createFollowUp}
+          >
+            {drafting
+              ? "Finding a thoughtful follow-up…"
+              : demo
+                ? "Preview sample follow-up"
+                : "Draft a follow-up with Gemini"}
+          </button>
+          {draft && (
+            <>
+              <textarea
+                className="form-input"
+                aria-label="Review follow-up draft"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                rows={5}
+                maxLength={4000}
+              />
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => onDraft?.(draft)}
+              >
+                Use this draft in chat
+              </button>
+            </>
+          )}
+        </div>
       )}
       {error && (
         <p className="form-message form-error" role="alert">
