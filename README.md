@@ -2,9 +2,28 @@
 
 A warmer way to network. Discover a gathering, get to know who's going, and arrive with three people on your hello list.
 
-Phase 1 uses Next.js 16.5 App Router, TypeScript, Tailwind, the existing shadcn/Base UI components, and Supabase. There are no additional application dependencies. AI matching and real-time messaging are intentionally reserved for later phases.
+BreakTheIce uses Next.js 16.5 App Router, TypeScript, Tailwind, the existing shadcn/Base UI components, Supabase, and server-side Gemini. GitHub OAuth, event-specific intentions, AI introductions, Realtime conversations, and private companion notes are implemented without adding application dependencies.
 
 ## Run locally
+
+Live judging URL: <https://breaktheice-aii.vercel.app>. All commits and future pushes are now at <https://github.com/nirmalnaik/BreakTheIce-BuilderDay>. The original history is preserved. Vercel's connected Git repository must point to this new repository, with production branch `main`.
+
+For the current features, apply [the networking migration](supabase/migrations/202612100002_networking.sql) once after the original migration. It is additive and preserves existing data. Add `GEMINI_API_KEY` to Vercel Production and local `.env.local`; keep it server-only. `GEMINI_MODEL` is optional and defaults to `gemini-flash-lite-latest`, verified against the real API with synthetic profiles. If you previously set an unavailable model, remove the override or select an available model. Redeploy after changing environment variables.
+
+GitHub provider credentials belong in Supabase, not the app. Add `https://breaktheice-aii.vercel.app/auth/callback` to Supabase's redirect allowlist and use the production origin as Site URL. The GitHub OAuth application's callback should be the Supabase provider callback shown in its dashboard, not the application callback. Users explicitly choose whether to import public work, review it before saving, and can edit their professional profile from the account menu. No private repository access is requested.
+
+### Current judging path
+
+1. Continue with GitHub (or email), import public work if desired, review and save your professional profile.
+2. Join a gathering. Answer the five event-specific questions. These are stored in `event_intents`, separate from `profiles`.
+3. Opt in to Gemini sharing. To get three real matches, at least three **other** attendees need to join that same event, complete profiles, and opt in with their event plans. Fewer eligible people yields fewer recommendations, never fictional attendees.
+4. Choose **Find my three people**. The authenticated server API sends only consenting public professional/GitHub facts and event answers. It excludes private notes, messages, and emails. Gemini ranks attendees and chooses source facts/conversation directions under a JSON schema; the server rejects unknown IDs, duplicate people, and unsupported facts. Explanations and icebreakers are composed from verified source evidence.
+5. Open a recommended person, request a connection, and accept it from the other account. Accepted connections open a private Realtime chat. The chosen icebreaker becomes an editable draft; it is never sent automatically.
+6. Save private notes and a follow-up action. Mark **We met in real life**, then **We had a meaningful conversation** to advance the three-conversation goal. Notes remain private even from the other participant and are never sent to Gemini. Follow-up actions are manually editable; AI follow-up drafting is not included.
+
+`/?demo=1` supports this same presentation path with labelled fictional records, sample recommendations, simulated acceptance, and local-only chat/notes. It never calls Gemini or writes Supabase. Use real accounts and an actual event to demonstrate real Gemini inference or Realtime between browsers.
+
+The networking migration enables Realtime for `messages` and `connections` without replacing existing publication entries. Chat also reloads on reconnection/visibility changes and periodically to recover missed updates. Only accepted participants can read or send messages through RLS. Recommendations have a per-user/per-event 30-second database cooldown and are cached privately. Refreshing a saved plan clears the displayed recommendations; generating again replaces the cache.
 
 ```powershell
 npm ci
@@ -66,7 +85,7 @@ A short presentation path:
 4. Show the three-person hello goal and **My people** request list.
 5. Show **My events**, event category/search/location filters, and the mobile layout.
 
-Connection requests are a Phase 1 foundation. The hello goal measures people you've reached out to or connected with; it does not claim that conversations have happened. Messaging UI, real-time subscriptions, AI matching, and AI introductions are not implemented.
+The goal now counts connections you explicitly mark as a meaningful conversation in real life. Requests and accepted connections do not count until you record that conversation. In demo mode, recommendations are clearly labelled samples, acceptance is explicitly simulated, and chat/notes stay in memory until refresh.
 
 ## Privacy and database model
 
@@ -76,7 +95,7 @@ Connection requests are a Phase 1 foundation. The hello goal measures people you
 | `events`          | Public discovery; only admins can create/change events.                                                                                                                                                                                                                                                  |
 | `event_attendees` | Signed-in members can see RSVPs. Complete your profile to RSVP as yourself to an upcoming event. Only you can remove your RSVP. The primary key prevents duplicates.                                                                                                                                     |
 | `connections`     | Only the two participants can read a request. Creating a pending request requires a shared event and completed profiles. Only its recipient can accept/decline it once. Participants and creation time cannot be changed through the API. An unordered unique index prevents duplicate/reverse requests. |
-| `messages`        | `conversation_id` references a connection. Only its two participants can read or insert messages, and only after acceptance. A sender must be the authenticated user. Messages cannot be edited, reassigned, or deleted through the public API. No messaging interface exists yet.                       |
+| `messages`        | `conversation_id` references a connection. Only its two participants can read or insert messages, and only after acceptance. A sender must be the authenticated user. Messages cannot be edited, reassigned, or deleted through the public API. Accepted participants can chat in real time from the profile panel.                       |
 
 Leaving an event does not delete an established connection. Declined requests remain declined and cannot be resubmitted in Phase 1. The attendee list in the UI is shown after joining an event; the database deliberately permits all authenticated members to read public professional profiles and RSVPs, as disclosed during onboarding.
 
@@ -88,6 +107,7 @@ The dashboard displays the next 50 upcoming events and loads member details in a
 npm run lint
 npm run typecheck
 npm run build
+node scripts/matchmaking.test.mjs
 ```
 
 The SQL security regression suite uses a temporary, in-memory PostgreSQL database through PGlite. It executes the actual migration unchanged with a minimal local simulation of Supabase's Auth roles and `auth.uid()`; it never touches the connected project. To run without adding application dependencies:
@@ -97,6 +117,8 @@ npm install --prefix .tmp/validation --no-save --no-package-lock @electric-sql/p
 node supabase/tests/rls.test.mjs
 ```
 
-`.tmp` is ignored by Git. The checks cover the signup trigger, draft privacy, profile ownership, RSVP ownership/duplicates, request direction/acceptance, message authorization and spoofing, immutable messages, and the idempotent sample seed. These don't replace a live Supabase integration test: after setup, create two test accounts in separate browser sessions, complete profiles, join the same event, send a request, accept it from the other account, refresh, and verify the state persists. Sign out and verify onboarding redirects to login. Use a third unrelated account to verify it cannot query the other accounts' connection/messages through the API.
+`.tmp` is ignored by Git. The 16 SQL checks cover the signup trigger, draft privacy, profile ownership, RSVP ownership/duplicates, request direction/acceptance, message authorization and spoofing, immutable messages, idempotent sample seed, event-intent consent, atomic AI cooldown, private companion notes and private recommendations. The matchmaking tests additionally verify structured API requests, grounded evidence, distinct real attendee IDs, unsupported-fact rejection, quota errors and incomplete responses. A real Gemini request using synthetic profiles was also validated successfully.
+
+For live integration testing, use two accounts in separate browser sessions, join the same event, exchange/accept a request, and send messages in both directions. Add a third unrelated account to verify it cannot read the other accounts' messages or notes. A complete local headless demo test covers onboarding, three sample recommendations, an icebreaker into chat, simulated acceptance, messages, private-note persistence, meaningful progress, responsive layouts, the GitHub CTA, and the authenticated API boundary. It does not substitute for authorizing GitHub with a real account or checking cross-browser Supabase Realtime in production.
 
 No migration has been applied to your hosted Supabase project by this implementation. SQL Editor or CLI access is required for that manual step; the public keys in `.env.local` cannot run DDL.
