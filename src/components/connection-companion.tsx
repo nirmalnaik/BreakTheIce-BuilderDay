@@ -122,6 +122,7 @@ export function ConnectionCompanion({
             <textarea
               className="form-input"
               name="notes"
+              aria-label="Things worth remembering"
               defaultValue={note?.notes || ""}
               placeholder="What did you learn about them? What clicked?"
               rows={3}
@@ -133,6 +134,7 @@ export function ConnectionCompanion({
             <textarea
               className="form-input"
               name="follow_up"
+              aria-label="My next step"
               defaultValue={note?.follow_up || ""}
               placeholder="Send that article, share an introduction, catch up next week…"
               rows={2}
