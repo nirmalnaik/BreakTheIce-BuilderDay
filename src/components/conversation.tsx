@@ -23,12 +23,14 @@ export function Conversation({
   name,
   demo,
   initialDraft = "",
+  simulatedPeer = false,
 }: {
   connectionId: string;
   userId: string;
   name: string;
   demo: boolean;
   initialDraft?: string;
+  simulatedPeer?: boolean;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState(initialDraft);
@@ -49,7 +51,9 @@ export function Conversation({
         setStatus("Local demo · no messages are sent");
         setLoading(false);
       });
-      return () => { active = false; };
+      return () => {
+        active = false;
+      };
     }
     const supabase = createClient();
     let active = true;
@@ -163,7 +167,11 @@ export function Conversation({
   return (
     <section className="conversation">
       <div className="conversation-heading">
-        <h3>A hello before the event</h3>
+        <h3>
+          {simulatedPeer
+            ? "Database demo conversation"
+            : "A hello before the event"}
+        </h3>
         <span>
           <i className={status === "Live conversation" ? "live-dot" : ""} />
           {status}
@@ -229,7 +237,9 @@ export function Conversation({
         </p>
       )}
       <p className="chat-privacy">
-        Visible only to the two of you. AI matching never reads your messages.
+        {simulatedPeer
+          ? "This is a private, persistent demo chat. Replies are scripted and explicitly labelled. No real person receives these messages."
+          : "Visible only to the two of you. AI matching never reads your messages."}
       </p>
     </section>
   );

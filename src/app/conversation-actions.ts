@@ -6,6 +6,38 @@ import type { ActionResult, ConnectionNote } from "@/lib/types";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export async function prepareChatDemo(): Promise<
+  ActionResult & { eventId?: string }
+> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user)
+    return { error: "Sign in first, then open the database chat demo." };
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("onboarded")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (!profile?.onboarded)
+    return {
+      error: "Complete your professional profile, then open the demo chats.",
+    };
+  const { data, error } = await supabase.rpc("prepare_chat_demo", {});
+  if (error || !data)
+    return {
+      error:
+        "The database chat demo needs migration 202612100003_chat_demo.sql. Apply it in Supabase SQL Editor, then try again.",
+    };
+  revalidatePath("/");
+  return {
+    success:
+      "Your database demo chats are ready. Choose a fictional attendee and send a message.",
+    eventId: data,
+  };
+}
+
 export async function loadConnectionNote(
   connectionId: string,
 ): Promise<{ note?: ConnectionNote | null; error?: string }> {
@@ -52,17 +84,15 @@ export async function saveConnectionNote(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Sign in to save your notes." };
-  const { error } = await supabase
-    .from("connection_notes")
-    .upsert({
-      owner_id: user.id,
-      connection_id: connectionId,
-      notes,
-      follow_up,
-      met_in_person,
-      meaningful_conversation,
-      updated_at: new Date().toISOString(),
-    });
+  const { error } = await supabase.from("connection_notes").upsert({
+    owner_id: user.id,
+    connection_id: connectionId,
+    notes,
+    follow_up,
+    met_in_person,
+    meaningful_conversation,
+    updated_at: new Date().toISOString(),
+  });
   if (error)
     return {
       error:

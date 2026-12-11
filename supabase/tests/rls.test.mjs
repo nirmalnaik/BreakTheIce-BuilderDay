@@ -55,7 +55,7 @@ try {
     create role authenticated nologin;
     create role service_role nologin bypassrls;
     create schema auth;
-    create table auth.users (id uuid primary key);
+    create table auth.users (id uuid primary key, raw_user_meta_data jsonb, banned_until timestamptz);
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema public, auth to anon, authenticated, service_role;
@@ -67,7 +67,12 @@ try {
       "utf8",
     ),
   );
-  await db.exec(await readFile(new URL("../migrations/202612100002_networking.sql", import.meta.url), "utf8"));
+  await db.exec(
+    await readFile(
+      new URL("../migrations/202612100002_networking.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   await db.query("insert into auth.users(id) values ($1), ($2), ($3), ($4)", [
     A,
     B,
@@ -367,38 +372,309 @@ try {
       );
     },
   );
-  await check("event intentions stay separate and require shared attendance plus consent", async () => {
-    await as(A, async () => {
-      await db.query("insert into public.event_intents(event_id,profile_id,looking_for,working_on,people_to_meet,topics,success_looks_like,ai_consent) values($1,$2,'Collaborators','A product','Builders','Supabase','Three good conversations',false)", [E,A]);
-      await denied("insert into public.event_intents(event_id,profile_id,looking_for,working_on,people_to_meet,topics,success_looks_like) values($1,$2,'x','x','x','x','x')", [E,B]);
-      assert.equal((await db.query("select public.claim_match_generation($1) as allowed", [E])).rows[0].allowed, false);
-    });
-    await as(B, async () => assert.equal((await db.query("select * from public.event_intents where profile_id=$1", [A])).rows.length, 0));
-    await as(A, () => db.query("update public.event_intents set ai_consent=true where event_id=$1 and profile_id=$2", [E,A]));
-    await as(B, async () => assert.equal((await db.query("select * from public.event_intents where profile_id=$1", [A])).rows.length, 1));
-    await as(C, async () => assert.equal((await db.query("select * from public.event_intents where profile_id=$1", [A])).rows.length, 0));
-  });
-  await check("AI generation cooldown is atomic and requires consent", async () => {
-    await as(A, async () => {
-      assert.equal((await db.query("select public.claim_match_generation($1) as allowed", [E])).rows[0].allowed, true);
-      assert.equal((await db.query("select public.claim_match_generation($1) as allowed", [E])).rows[0].allowed, false);
-    });
-    await as(C, async () => assert.equal((await db.query("select public.claim_match_generation($1) as allowed", [E])).rows[0].allowed, false));
-  });
-  await check("companion notes are private even from the other participant", async () => {
-    await as(A, () => db.query("insert into public.connection_notes(owner_id,connection_id,notes,met_in_person,meaningful_conversation,follow_up) values($1,$2,'Private reflection',true,true,'Send a useful link')", [A, conversation.id]));
-    await as(B, async () => {
-      assert.equal((await db.query("select * from public.connection_notes where connection_id=$1", [conversation.id])).rows.length, 0);
-      await denied("insert into public.connection_notes(owner_id,connection_id,notes) values($1,$2,'Not mine')", [A,conversation.id]);
-    });
-    await as(C, () => denied("insert into public.connection_notes(owner_id,connection_id,notes) values($1,$2,'Intrusion')", [C,conversation.id]));
-    await as(A, () => denied("update public.connection_notes set met_in_person=false where owner_id=$1", [A]));
-  });
-  await check("saved recommendations are visible only to their owner", async () => {
-    await as(A, () => db.query("insert into public.event_matches(event_id,profile_id,matches) values($1,$2,'[]'::jsonb)", [E,A]));
-    await as(B, async () => assert.equal((await db.query("select * from public.event_matches where event_id=$1", [E])).rows.length, 0));
-    await as(C, () => denied("insert into public.event_matches(event_id,profile_id,matches) values($1,$2,'[]'::jsonb)", [E,A]));
-  });
+  await check(
+    "event intentions stay separate and require shared attendance plus consent",
+    async () => {
+      await as(A, async () => {
+        await db.query(
+          "insert into public.event_intents(event_id,profile_id,looking_for,working_on,people_to_meet,topics,success_looks_like,ai_consent) values($1,$2,'Collaborators','A product','Builders','Supabase','Three good conversations',false)",
+          [E, A],
+        );
+        await denied(
+          "insert into public.event_intents(event_id,profile_id,looking_for,working_on,people_to_meet,topics,success_looks_like) values($1,$2,'x','x','x','x','x')",
+          [E, B],
+        );
+        assert.equal(
+          (
+            await db.query(
+              "select public.claim_match_generation($1) as allowed",
+              [E],
+            )
+          ).rows[0].allowed,
+          false,
+        );
+      });
+      await as(B, async () =>
+        assert.equal(
+          (
+            await db.query(
+              "select * from public.event_intents where profile_id=$1",
+              [A],
+            )
+          ).rows.length,
+          0,
+        ),
+      );
+      await as(A, () =>
+        db.query(
+          "update public.event_intents set ai_consent=true where event_id=$1 and profile_id=$2",
+          [E, A],
+        ),
+      );
+      await as(B, async () =>
+        assert.equal(
+          (
+            await db.query(
+              "select * from public.event_intents where profile_id=$1",
+              [A],
+            )
+          ).rows.length,
+          1,
+        ),
+      );
+      await as(C, async () =>
+        assert.equal(
+          (
+            await db.query(
+              "select * from public.event_intents where profile_id=$1",
+              [A],
+            )
+          ).rows.length,
+          0,
+        ),
+      );
+    },
+  );
+  await check(
+    "AI generation cooldown is atomic and requires consent",
+    async () => {
+      await as(A, async () => {
+        assert.equal(
+          (
+            await db.query(
+              "select public.claim_match_generation($1) as allowed",
+              [E],
+            )
+          ).rows[0].allowed,
+          true,
+        );
+        assert.equal(
+          (
+            await db.query(
+              "select public.claim_match_generation($1) as allowed",
+              [E],
+            )
+          ).rows[0].allowed,
+          false,
+        );
+      });
+      await as(C, async () =>
+        assert.equal(
+          (
+            await db.query(
+              "select public.claim_match_generation($1) as allowed",
+              [E],
+            )
+          ).rows[0].allowed,
+          false,
+        ),
+      );
+    },
+  );
+  await check(
+    "companion notes are private even from the other participant",
+    async () => {
+      await as(A, () =>
+        db.query(
+          "insert into public.connection_notes(owner_id,connection_id,notes,met_in_person,meaningful_conversation,follow_up) values($1,$2,'Private reflection',true,true,'Send a useful link')",
+          [A, conversation.id],
+        ),
+      );
+      await as(B, async () => {
+        assert.equal(
+          (
+            await db.query(
+              "select * from public.connection_notes where connection_id=$1",
+              [conversation.id],
+            )
+          ).rows.length,
+          0,
+        );
+        await denied(
+          "insert into public.connection_notes(owner_id,connection_id,notes) values($1,$2,'Not mine')",
+          [A, conversation.id],
+        );
+      });
+      await as(C, () =>
+        denied(
+          "insert into public.connection_notes(owner_id,connection_id,notes) values($1,$2,'Intrusion')",
+          [C, conversation.id],
+        ),
+      );
+      await as(A, () =>
+        denied(
+          "update public.connection_notes set met_in_person=false where owner_id=$1",
+          [A],
+        ),
+      );
+    },
+  );
+  await check(
+    "saved recommendations are visible only to their owner",
+    async () => {
+      await as(A, () =>
+        db.query(
+          "insert into public.event_matches(event_id,profile_id,matches) values($1,$2,'[]'::jsonb)",
+          [E, A],
+        ),
+      );
+      await as(B, async () =>
+        assert.equal(
+          (
+            await db.query(
+              "select * from public.event_matches where event_id=$1",
+              [E],
+            )
+          ).rows.length,
+          0,
+        ),
+      );
+      await as(C, () =>
+        denied(
+          "insert into public.event_matches(event_id,profile_id,matches) values($1,$2,'[]'::jsonb)",
+          [E, A],
+        ),
+      );
+    },
+  );
+  await db.exec(
+    await readFile(
+      new URL("../migrations/202612100003_chat_demo.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  let demoConversation;
+  const demoPerson = "b71d0000-0000-4000-8000-000000000001";
+  await check(
+    "database demo fixtures are labelled and cannot log in",
+    async () => {
+      assert.equal(
+        (
+          await db.query(
+            "select count(*)::int as count from public.profiles where is_demo and name like '[Demo]%'",
+          )
+        ).rows[0].count,
+        3,
+      );
+      assert.equal(
+        (
+          await db.query(
+            "select count(*)::int as count from auth.users where banned_until='infinity'",
+          )
+        ).rows[0].count,
+        3,
+      );
+      await as(A, () =>
+        denied("update public.profiles set is_demo=true where id=$1", [A]),
+      );
+    },
+  );
+  await check(
+    "demo setup requires authentication and an onboarded profile",
+    async () => {
+      await as(null, () => denied("select public.prepare_chat_demo()"));
+      await as(D, () =>
+        assert.rejects(
+          db.query("select public.prepare_chat_demo()"),
+          /Complete your professional profile/,
+        ),
+      );
+    },
+  );
+  await check(
+    "demo setup creates three accepted chats and is idempotent",
+    async () => {
+      await as(A, async () => {
+        await db.query("select public.prepare_chat_demo()");
+        await db.query("select public.prepare_chat_demo()");
+        const chats = await db.query(
+          "select c.id,c.recipient_id from public.connections c join public.profiles p on p.id=c.recipient_id where c.requester_id=$1 and p.is_demo and c.status='accepted'",
+          [A],
+        );
+        assert.equal(chats.rows.length, 3);
+        demoConversation = chats.rows.find(
+          (chat) => chat.recipient_id === demoPerson,
+        ).id;
+        assert.equal(
+          (
+            await db.query(
+              "select * from public.messages where conversation_id=$1",
+              [demoConversation],
+            )
+          ).rows.length,
+          1,
+        );
+      });
+    },
+  );
+  await check(
+    "database demo messages persist and produce exactly one labelled reply",
+    async () => {
+      await as(A, async () => {
+        await db.query(
+          "insert into public.messages(conversation_id,sender_id,content) values($1,$2,'Hello! I am building a Supabase app.')",
+          [demoConversation, A],
+        );
+        const messages = await db.query(
+          "select sender_id,content from public.messages where conversation_id=$1 order by created_at",
+          [demoConversation],
+        );
+        assert.equal(messages.rows.length, 3);
+        assert.equal(messages.rows[1].sender_id, A);
+        assert.equal(messages.rows[2].sender_id, demoPerson);
+        assert.ok(
+          messages.rows[2].content.startsWith("[Automated demo reply]"),
+        );
+        await denied(
+          "insert into public.messages(conversation_id,sender_id,content) values($1,$2,'Spoofed')",
+          [demoConversation, demoPerson],
+        );
+      });
+    },
+  );
+  await check(
+    "another demo participant cannot read your demo chat",
+    async () => {
+      await as(B, async () => {
+        await db.query("select public.prepare_chat_demo()");
+        assert.equal(
+          (
+            await db.query(
+              "select * from public.messages where conversation_id=$1",
+              [demoConversation],
+            )
+          ).rows.length,
+          0,
+        );
+      });
+    },
+  );
+  await check(
+    "demo reply trigger does not act in real people's conversations",
+    async () => {
+      await as(A, async () => {
+        const before = (
+          await db.query(
+            "select * from public.messages where conversation_id=$1",
+            [conversation.id],
+          )
+        ).rows.length;
+        await db.query(
+          "insert into public.messages(conversation_id,sender_id,content) values($1,$2,'Hello!')",
+          [conversation.id, A],
+        );
+        assert.equal(
+          (
+            await db.query(
+              "select * from public.messages where conversation_id=$1",
+              [conversation.id],
+            )
+          ).rows.length,
+          before + 1,
+        );
+      });
+    },
+  );
   console.log(`\n${passed} PostgreSQL security checks passed.`);
 } finally {
   await db.close();

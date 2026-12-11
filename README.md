@@ -14,6 +14,8 @@ GitHub provider credentials belong in Supabase, not the app. Add `https://breakt
 
 ### Current judging path
 
+**Fastest database chat demo:** run [202612100003_chat_demo.sql](supabase/migrations/202612100003_chat_demo.sql) once in Supabase SQL Editor, after migrations 001 and 002. Sign in, finish your profile, and choose **Open demo chats**. Three labelled fictional attendees appear in **My people** with **Chat now** buttons. Send a message; a clearly labelled automated reply is saved in the same private Supabase conversation. Reopen or refresh to verify persistence. The fixture accounts cannot log in, and real accounts/conversations are not modified. Each signed-in tester gets separate conversations; one tester cannot read another tester's messages. These are scripted responses for testing, not real people or AI-generated replies. The application’s public Supabase key cannot apply this migration; SQL Editor/admin access is required.
+
 1. Continue with GitHub (or email), import public work if desired, review and save your professional profile.
 2. Join a gathering. Answer the five event-specific questions. These are stored in `event_intents`, separate from `profiles`.
 3. Opt in to Gemini sharing. To get three real matches, at least three **other** attendees need to join that same event, complete profiles, and opt in with their event plans. Fewer eligible people yields fewer recommendations, never fictional attendees.

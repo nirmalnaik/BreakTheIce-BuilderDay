@@ -23,6 +23,7 @@ export type Profile = {
   onboarded: boolean;
   created_at: string;
   github_data?: GitHubData | null;
+  is_demo?: boolean;
 };
 
 export type Event = {
@@ -35,6 +36,7 @@ export type Event = {
   cover_style: string;
   duration_minutes: number;
   created_at: string;
+  is_demo?: boolean;
 };
 
 export type Connection = {
@@ -142,6 +144,7 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: {
+      prepare_chat_demo: { Args: Record<string, never>; Returns: string };
       claim_match_generation: {
         Args: { p_event_id: string };
         Returns: boolean;

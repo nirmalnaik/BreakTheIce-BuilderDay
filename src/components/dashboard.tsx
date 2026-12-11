@@ -9,7 +9,6 @@ import {
   ArrowUpRight,
   CalendarDays,
   Check,
-  CheckCheck,
   ChevronDown,
   Clock3,
   Coffee,
@@ -17,6 +16,7 @@ import {
   Heart,
   LogOut,
   MapPin,
+  MessageCircle,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -29,6 +29,7 @@ import { EventNetworking } from "./event-networking";
 import { Conversation } from "./conversation";
 import { ConnectionCompanion } from "./connection-companion";
 import { createClient } from "@/lib/supabase/client";
+import { prepareChatDemo } from "@/app/conversation-actions";
 import {
   Dialog,
   DialogContent,
@@ -81,6 +82,7 @@ export function Dashboard({
   const [selectedPerson, setSelectedPerson] = useState<Profile | null>(null);
   const [initialDraft, setInitialDraft] = useState("");
   const [localNotes, setLocalNotes] = useState<ConnectionNote[]>([]);
+  const [chatDemoReady, setChatDemoReady] = useState(false);
   const router = useRouter();
   const [demoAttendance, setDemoAttendance] = useState(data.attendance);
   const [demoConnections, setDemoConnections] = useState(data.connections);
@@ -129,6 +131,23 @@ export function Dashboard({
   function openPerson(person: Profile, draft = "") {
     setInitialDraft(draft);
     setSelectedPerson(person);
+  }
+  function openChatDemo() {
+    startTransition(async () => {
+      try {
+        const result = await prepareChatDemo();
+        setNotice(result);
+        if (!result.error) {
+          setTab("people");
+          setChatDemoReady(true);
+          router.refresh();
+        }
+      } catch {
+        setNotice({
+          error: "We couldn’t open the database demo. Please try again.",
+        });
+      }
+    });
   }
   const categories = [
     "All gatherings",
@@ -417,6 +436,47 @@ export function Dashboard({
             <Link href="/onboarding">
               Complete your profile <ArrowRight size={15} />
             </Link>
+          </div>
+        )}
+        {!demo && (
+          <section className="chat-demo-callout">
+            <span className="goal-icon">
+              <MessageCircle size={22} />
+            </span>
+            <div>
+              <strong>Try a real, database-backed conversation.</strong>
+              <p>
+                Three fictional attendees. Ready-to-open chats. Clearly labelled
+                automated replies. Your messages persist in Supabase.
+              </p>
+            </div>
+            {!data.userId ? (
+              <Link className="button button-primary" href="/login">
+                Sign in to test chat <ArrowRight size={16} />
+              </Link>
+            ) : !data.profile?.onboarded ? (
+              <Link className="button button-primary" href="/onboarding">
+                Finish profile to chat <ArrowRight size={16} />
+              </Link>
+            ) : (
+              <button
+                className="button button-primary"
+                disabled={pending}
+                onClick={openChatDemo}
+              >
+                {pending ? "Opening your chats…" : "Open demo chats"}
+                <MessageCircle size={16} />
+              </button>
+            )}
+          </section>
+        )}
+        {chatDemoReady && (
+          <div className="database-demo-banner" role="status">
+            <strong>Database demo chats are ready.</strong>
+            <span>
+              Open a person labelled [Demo] below. Messages and scripted replies
+              are saved to your private Supabase conversation.
+            </span>
           </div>
         )}
         {tab === "discover" && (
@@ -745,13 +805,17 @@ export function Dashboard({
                           Accept <Check size={15} />
                         </button>
                       </div>
+                    ) : connection.status === "accepted" ? (
+                      <button
+                        className="button button-primary"
+                        onClick={() => openPerson(person)}
+                      >
+                        <MessageCircle size={16} />
+                        Chat now
+                      </button>
                     ) : (
                       <span className="connection-label">
-                        {connection.status === "accepted" ? (
-                          <CheckCheck size={16} />
-                        ) : (
-                          <Clock3 size={16} />
-                        )}{" "}
+                        <Clock3 size={16} />{" "}
                         {connection.status}
                       </span>
                     )}
@@ -849,6 +913,18 @@ export function Dashboard({
                 </div>
                 <div className="detail-rsvp">
                   {renderJoinButton(selectedEvent)}
+                  {selectedEvent.is_demo && !demo && data.userId && (
+                    <button
+                      className="button button-primary"
+                      disabled={pending}
+                      onClick={() => {
+                        setSelectedEvent(null);
+                        openChatDemo();
+                      }}
+                    >
+                      Open demo chats <MessageCircle size={16} />
+                    </button>
+                  )}
                   {joined(selectedEvent.id) && (
                     <button
                       className="quiet-button"
@@ -859,18 +935,20 @@ export function Dashboard({
                     </button>
                   )}
                 </div>
-                {joined(selectedEvent.id) && data.userId && (
-                  <EventNetworking
-                    key={selectedEvent.id}
-                    event={selectedEvent}
-                    userId={data.userId}
-                    demo={demo}
-                    people={attendees(selectedEvent.id).filter(
-                      (person) => person.id !== data.userId,
-                    )}
-                    onPerson={openPerson}
-                  />
-                )}
+                {joined(selectedEvent.id) &&
+                  data.userId &&
+                  !selectedEvent.is_demo && (
+                    <EventNetworking
+                      key={selectedEvent.id}
+                      event={selectedEvent}
+                      userId={data.userId}
+                      demo={demo}
+                      people={attendees(selectedEvent.id).filter(
+                        (person) => person.id !== data.userId,
+                      )}
+                      onPerson={openPerson}
+                    />
+                  )}
                 <div className="attendees-heading">
                   <h3>A few friendly faces</h3>
                   <span>
@@ -899,7 +977,14 @@ export function Dashboard({
                               <strong>{p.name}</strong>
                               <span>{p.headline}</span>
                             </span>
-                            <ArrowUpRight size={17} />
+                            {relationship(p.id)?.status === "accepted" ? (
+                              <span className="attendee-chat-label">
+                                <MessageCircle size={14} />
+                                Chat now
+                              </span>
+                            ) : (
+                              <ArrowUpRight size={17} />
+                            )}
                           </button>
                         ))}
                       {attendees(selectedEvent.id).filter(
@@ -947,6 +1032,15 @@ export function Dashboard({
                 </DialogTitle>
                 <DialogDescription>{selectedPerson.headline}</DialogDescription>
               </div>
+              {selectedPerson.is_demo && (
+                <div className="database-demo-banner">
+                  <strong>Fictional demo attendee</strong>
+                  <span>
+                    This chat is saved in Supabase. Replies are automated demo
+                    text, not a real person.
+                  </span>
+                </div>
+              )}
               <p className="profile-bio">
                 {selectedPerson.bio ||
                   "Sometimes a good conversation is the best introduction."}
@@ -1011,6 +1105,7 @@ export function Dashboard({
                     name={selectedPerson.name}
                     demo={demo}
                     initialDraft={initialDraft}
+                    simulatedPeer={!!selectedPerson.is_demo}
                   />
                 )}
               {data.userId && relationship(selectedPerson.id) && (
