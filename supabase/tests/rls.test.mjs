@@ -675,6 +675,15 @@ try {
       });
     },
   );
+  await db.exec(await readFile(new URL("../migrations/202612110004_oauth_profile_trigger.sql",import.meta.url),"utf8"));
+  await check("OAuth signup profile trigger tolerates an already-created profile",async()=>{
+    await db.exec(`create function public.test_precreate_profile() returns trigger language plpgsql security definer set search_path='' as $$ begin insert into public.profiles(id,name) values(new.id,'Existing profile'); return new; end; $$;
+    create trigger a_precreate_profile after insert on auth.users for each row execute function public.test_precreate_profile();`);
+    const id="40000000-0000-4000-8000-000000000001";
+    await db.query("insert into auth.users(id) values($1)",[id]);
+    const profiles=await db.query("select name from public.profiles where id=$1",[id]);
+    assert.equal(profiles.rows.length,1);assert.equal(profiles.rows[0].name,"Existing profile");
+  });
   console.log(`\n${passed} PostgreSQL security checks passed.`);
 } finally {
   await db.close();

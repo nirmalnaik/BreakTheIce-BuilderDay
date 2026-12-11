@@ -1,10 +1,15 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { authenticate } from "@/app/actions";
 import { GitHubSignIn } from "./github-sign-in";
+import {
+  authErrorMessage,
+  classifyOAuthError,
+  safeAuthCode,
+} from "@/lib/auth-errors";
 
 function Credentials({
   signup,
@@ -96,6 +101,28 @@ export function AuthForm({
   error?: string;
 }) {
   const [signup, setSignup] = useState(true);
+  useEffect(() => {
+    // Some Supabase provider failures are returned in a URL fragment, which the
+    // server cannot see. HTTP redirects preserve that fragment. Classify it
+    // here, then discard it; send only allowlisted categories to diagnostics.
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const providerError = fragment.get("error_code") || fragment.get("error");
+    if (!providerError) return;
+    const failure = classifyOAuthError(
+      providerError,
+      fragment.get("error_description"),
+    );
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + window.location.search,
+    );
+    navigator.sendBeacon?.(
+      "/auth/callback",
+      JSON.stringify({ failure, code: safeAuthCode(providerError) }),
+    );
+    window.location.replace(`/login?error=${failure}`);
+  }, []);
   return (
     <>
       <div className="eyebrow">YOUR NEXT HELLO STARTS HERE</div>
@@ -138,9 +165,7 @@ export function AuthForm({
       </div>
       {error && (
         <p role="alert" className="form-message form-error">
-          {error === "signout"
-            ? "We couldn’t sign you out. Please try again."
-            : "That confirmation link has expired or couldn’t be verified. Request a new confirmation by signing up again, or sign in if you already confirmed your email."}
+          {authErrorMessage(error)}
         </p>
       )}
       <Credentials

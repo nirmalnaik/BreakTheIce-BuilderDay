@@ -105,11 +105,24 @@ The dashboard displays the next 50 upcoming events and loads member details in a
 
 ## Checks
 
+### GitHub OAuth troubleshooting
+
+The GitHub button submits to `/auth/github`. That server endpoint creates the PKCE verifier and returns it in a root-path, SameSite=Lax cookie on the same HTTP 303 redirect that leaves for Supabase. Production cookies are Secure. `/auth/callback` exchanges the code exactly once and explicitly copies all session cookie writes and no-cache headers onto its final redirect. The session-refresh proxy skips these two endpoints. Browser, server, and route clients use the same cookie path and PKCE storage convention.
+
+Production Supabase **Site URL** should be `https://breaktheice-aii.vercel.app`; its **Redirect URLs** must allow the exact `https://breaktheice-aii.vercel.app/auth/callback`. The GitHub OAuth application callback remains Supabase's `/auth/v1/callback`, as shown in the Supabase GitHub provider settings. Keep OAuth initiation and completion on the same hostname/browser. An optional `NEXT_PUBLIC_SITE_URL` must contain the intended HTTPS application origin. Forwarded hosts are accepted only when they match the known production domain or trusted Vercel environment values.
+
+OAuth failures use `oauth_*` categories. Only `/auth/confirm` reports `confirmation`. Provider failures in URL fragments are classified in the browser, stripped from the URL, and reported using only allowlisted categories. Vercel diagnostics are prefixed `[breaktheice-auth]` and contain an event, generated reference, safe error category/status and cookie-presence/write counts. They never log request URLs, auth codes, cookies, provider descriptions, access/refresh tokens, or raw Error objects.
+
+If the displayed error is **Supabase couldn’t save your GitHub account** (`oauth_database`), inspect Supabase Auth logs and run [supabase/diagnose-auth.sql](supabase/diagnose-auth.sql) in SQL Editor. It returns only trigger ownership/configuration and profile schema/constraints. [Migration 004](supabase/migrations/202612110004_oauth_profile_trigger.sql) makes our profile trigger idempotent, restores it if missing/disabled, and backfills missing profiles without overwriting existing ones or changing RLS. Apply it if the trigger is the cause; other custom Auth triggers or schema constraints need their corresponding database repair. The application cannot repair a failed Auth-server transaction with a public API key.
+
+If a code exchange succeeds but that user's profile is missing, the callback attempts to create only their own draft with normal authenticated RLS, then takes them to onboarding while preserving the session.
+
 ```powershell
 npm run lint
 npm run typecheck
 npm run build
 node scripts/matchmaking.test.mjs
+node scripts/oauth.test.mjs
 ```
 
 The SQL security regression suite uses a temporary, in-memory PostgreSQL database through PGlite. It executes the actual migration unchanged with a minimal local simulation of Supabase's Auth roles and `auth.uid()`; it never touches the connected project. To run without adding application dependencies:
